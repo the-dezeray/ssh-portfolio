@@ -1,0 +1,19 @@
+# Host keys and local secrets
+.ssh/
+*.pem
+*.key
+
+# Build output
+terminalapp
+terminalapp.exe
+server
+server.exe
+dist/
+bin/
+*.test
+
+# Local tooling
+.vscode/
+.idea/
+*.log
+.env

@@ -1,0 +1,16 @@
+.git
+.gitignore
+.github
+.vscode
+.idea
+.ssh
+Dockerfile
+.dockerignore
+README.md
+railway.toml
+*.log
+terminalapp
+terminalapp.exe
+server
+server.exe
+*.test
