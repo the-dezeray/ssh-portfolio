@@ -23,10 +23,13 @@ RUN addgroup -S -g 10001 app \
     && chown -R app:app /data
 
 COPY --from=build /out/terminalapp /usr/local/bin/terminalapp
+COPY --from=build --chown=app:app /src/profile.json /app/profile.json
 
 ENV SSH_ADDR=0.0.0.0:2222 \
     SSH_HOST_KEY_PATH=/data/.ssh/id_ed25519 \
-    APP_NAME="TERMINAL EXPERIENCE" \
+    APP_NAME="PORTFOLIO" \
+    PROFILE_PATH=/app/profile.json \
+    BOARD_PATH=/data/messages.json \
     MOTION=on \
     IMAGE_PROTOCOL=auto
 

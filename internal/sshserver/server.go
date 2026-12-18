@@ -15,22 +15,37 @@ import (
 	wishtea "charm.land/wish/v2/bubbletea"
 
 	"terminalapp/assets"
+	"terminalapp/internal/board"
 	"terminalapp/internal/config"
 	"terminalapp/internal/images"
+	"terminalapp/internal/profile"
 	"terminalapp/internal/terminal"
 )
 
 // New builds a configured SSH server. The caller owns its lifecycle.
+//
+// The portfolio content is loaded once and shared read-only by every session.
+// The message board store is opened once and shared safely behind a mutex, so
+// notes written by one visitor appear for everyone else.
 func New(cfg config.Config) (*ssh.Server, error) {
 	if err := ensureHostKeyDir(cfg.HostKeyPath); err != nil {
 		return nil, err
+	}
+
+	prof, err := profile.Load(cfg.ProfilePath)
+	if err != nil {
+		return nil, fmt.Errorf("load profile: %w", err)
+	}
+	store, err := board.Open(cfg.BoardPath)
+	if err != nil {
+		return nil, fmt.Errorf("open message board: %w", err)
 	}
 
 	options := []ssh.Option{
 		wish.WithAddress(cfg.Addr),
 		wish.WithHostKeyPath(cfg.HostKeyPath),
 		wish.WithMiddleware(
-			wishtea.Middleware(handler(cfg)),
+			wishtea.Middleware(handler(cfg, prof, store)),
 			activeterm.Middleware(),
 		),
 	}
@@ -59,9 +74,10 @@ func ensureHostKeyDir(path string) error {
 	return nil
 }
 
-// handler returns a fresh model and renderer for every connection. Nothing in
-// the model is shared, which is what makes simultaneous clients independent.
-func handler(cfg config.Config) wishtea.Handler {
+// handler returns a fresh model and renderer for every connection. UI state is
+// never shared, which is what makes simultaneous clients independent; only
+// the read-only profile and the mutex-guarded board store are common.
+func handler(cfg config.Config, prof profile.Profile, store *board.Store) wishtea.Handler {
 	return func(sess ssh.Session) (tea.Model, []tea.ProgramOption) {
 		pty, _, _ := sess.Pty()
 
@@ -104,6 +120,8 @@ func handler(cfg config.Config) wishtea.Handler {
 			AppName:     cfg.AppName,
 			Motion:      cfg.Motion,
 			SampleImage: assets.SampleImage,
+			Profile:     prof,
+			Board:       store,
 		})
 
 		opts := []tea.ProgramOption{

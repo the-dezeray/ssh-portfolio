@@ -1,7 +1,7 @@
-# SSH Terminal Experience
+# SSH Portfolio
 
-A small, polished terminal application served entirely over SSH. Connect and
-you get a full-screen, keyboard-driven interface — not a shell.
+A professional portfolio and shared message board served entirely over SSH.
+Connect and you get a full-screen, keyboard-driven experience — not a shell.
 
 Built with [Wish](https://github.com/charmbracelet/wish),
 [Bubble Tea](https://github.com/charmbracelet/bubbletea),
@@ -13,29 +13,35 @@ Built with [Wish](https://github.com/charmbracelet/wish),
 
 ## What it does
 
+- **A portfolio in the terminal.** Visitors land on an animated welcome, then
+  move through a home screen, About, Projects with full case studies, Contact
+  and Help — all keyboard driven and responsive to the terminal size.
+- **A shared message board.** Visitors can read notes, write new ones and see
+  other people's messages. Notes are persisted to a JSON file with atomic
+  writes, shared across every session, and refreshed in the background while
+  the board is open.
 - **SSH, not a website.** One Go binary listens for SSH sessions, allocates a
   PTY and runs a Bubble Tea program per connection.
 - **No shell, no escape.** Sessions only ever render the application. There is
   no command execution, file browser or host shell behind it.
 - **Independent clients.** Every connection gets its own model, menu cursor,
-  animation set and image renderer. Two simultaneous clients do not share UI
-  state.
+  scroll position, animation set and image renderer. The only shared state is
+  the read-only profile and the mutex-guarded message board store.
 - **Responsive.** The layout adapts to the client's window size, with a compact
-  mode for small terminals. Window changes are forwarded as resize messages.
-- **Animated, but optional.** Tarang drives the typewriter welcome, the menu
-  title highlight and the gallery loading reveal. Motion can be disabled
-  server-side or per client.
+  mode for small terminals. Long pages scroll instead of overflowing.
+- **Animated, but optional.** Tarang drives the typewriter welcome, the title
+  highlight and the gallery loading reveal. Motion can be disabled server-side
+  or per client.
 - **Real terminal images.** Kitty, iTerm2 and Sixel are supported through
   go-termimg, with a built-in Unicode half-block renderer and an ASCII fallback
-  when colour is unavailable. Capabilities are detected conservatively from the
-  client environment; nothing is assumed.
+  when colour is unavailable. The Gallery screen demonstrates this.
 
 ## Quick start
 
 Requirements:
 
 - Go **1.26 or newer** (the Tarang Bubble Tea adapter requires it; tested with
-  Go 1.27.4).
+  Go 1.27.5).
 
 ```sh
 go mod download
@@ -50,21 +56,77 @@ Connect from another terminal:
 ssh -p 2222 guest@localhost
 ```
 
-Any username and any password/key is accepted by default because this is a
-prototype. The UI uses the SSH username as the display name.
+Any username and any password/key is accepted by default because authentication
+is left to the deployment (see [Security notes](#security-notes)). Your SSH
+username becomes the display name in the top bar and the default author name
+when writing a note on the message board.
 
 ### Keys
 
 | Key | Action |
 | --- | --- |
-| `↑` / `↓`, `k` / `j` | Move through the menu |
+| `↑` / `↓`, `k` / `j` | Move through menus and scroll long pages |
 | `enter`, `space`, `→` | Open the selected destination |
-| `1` – `4` | Jump directly to a destination |
-| `esc`, `←`, `backspace` | Go back (exit from the menu) |
-| `tab` / `shift+tab` | Cycle image protocol in the gallery |
-| `r` | Re-render the sample artwork |
+| `←` / `→` | Switch projects in a case study |
+| `1` – `7` | Jump directly to a destination from home |
+| `esc`, `←`, `backspace`, `h` | Go back (exit from home) |
+| `n` | Write a new note on the message board |
+| `r` | Refresh the message board or reload the gallery artwork |
+| `tab` / `shift+tab` | Switch compose fields / cycle the image protocol |
+| `pgup` / `pgdown`, `home` / `end` | Page through long content |
 | `q` | Close the session (shows a farewell screen) |
 | `ctrl+c` | Close immediately |
+
+While the compose form is open, every printable key — including `q` — is text.
+`ctrl+u` clears the focused field, `enter` on the name field moves to the
+message, and `enter` on the message field posts the note.
+
+## Customising the portfolio
+
+All portfolio content lives in [`profile.json`](profile.json) in the repository
+root. Edit it and restart the server (or point `PROFILE_PATH` at another file).
+The built-in fallback in `internal/profile` mirrors `profile.json`, so the
+server still starts if the file is missing. Invalid JSON or missing required
+fields (`name`, `role`, project names) fail fast at startup.
+
+```json
+{
+  "name": "Desiree Chingwaru",
+  "role": "Software Engineer",
+  "tagline": "…",
+  "location": "Botswana · Remote-friendly",
+  "availability": "Open to new opportunities",
+  "email": "…",
+  "contact_note": "…",
+  "about": ["Paragraph one.", "Paragraph two."],
+  "socials": [{ "label": "GitHub", "handle": "@the-dezeray", "url": "https://github.com/the-dezeray" }],
+  "skills": [{ "title": "Languages", "skills": ["Go", "TypeScript", "Python"] }],
+  "experience": [{ "role": "…", "company": "…", "period": "…", "summary": "…", "highlights": ["…"] }],
+  "projects": [{ "name": "…", "year": "2026", "tagline": "…", "description": "…", "stack": ["Go"], "highlights": ["…"], "link": "https://…" }]
+}
+```
+
+Omitted keys keep their built-in defaults; lists you do include replace the
+default list entirely. Limits (for example 12 projects, 48-character name,
+280-character tagline) are validated at startup so the layout cannot be broken
+by an overlong field.
+
+## Message board
+
+- Notes are stored newest first in a single JSON file (`BOARD_PATH`, default
+  `.data/messages.json`).
+- Writes go to a temporary file in the same directory, are synced, and then
+  atomically rename over the board file; a crash mid-write cannot corrupt it.
+- Author names are limited to 24 characters and messages to 280 characters.
+  Control characters (including ANSI escapes) are stripped before storage, so
+  one visitor cannot inject terminal sequences into another visitor's session.
+- The newest 200 notes are kept.
+- Each session is rate limited to one post every 5 seconds.
+- While the board is open it refreshes every 4 seconds, so notes from other
+  sessions appear without leaving the screen. `r` forces an immediate refresh.
+- Messages are shared by every visitor who can reach the SSH endpoint. Treat
+  the board as public; there is no moderation UI. Delete the JSON file to reset
+  the board.
 
 ## Configuration
 
@@ -78,7 +140,9 @@ and on a platform such as Railway.
 | `SSH_PORT` | `2222` | Listen port when `SSH_ADDR` is unset. |
 | `PORT` | — | Platform-provided port. Wins over `SSH_PORT`. |
 | `SSH_HOST_KEY_PATH` | `.ssh/id_ed25519` | Private host key. Generated when missing. |
-| `APP_NAME` | `TERMINAL EXPERIENCE` | Title shown in the UI and terminal window. |
+| `APP_NAME` | `PORTFOLIO` | Title shown in the top bar and terminal window. |
+| `PROFILE_PATH` | `profile.json` | Portfolio content JSON. Missing file uses the built-in sample. |
+| `BOARD_PATH` | `.data/messages.json` | Shared message board JSON file. |
 | `MOTION` | `on` | `on`/`off`, `true`/`false`, `1`/`0`. |
 | `IMAGE_PROTOCOL` | `auto` | `auto`, `kitty`, `iterm2`, `sixel` or `halfblocks`. |
 | `SSH_IDLE_TIMEOUT` | disabled | Go duration, e.g. `30m`. |
@@ -102,6 +166,20 @@ ssh -p 2222 -o SetEnv=REDUCED_MOTION=1 guest@localhost
 
 The gallery always lets you cycle protocols with `tab`, so a missed hint is
 never fatal.
+
+## Screens
+
+| Screen | Contents |
+| --- | --- |
+| Welcome | Animated name/role reveal, availability, tagline, session info. |
+| Home | Name, role, tagline and seven destinations with the live note count. |
+| About | Bio paragraphs, skills grouped by area, experience with highlights. Scrollable. |
+| Projects | Project list with year/stack, selected summary preview, scrollable case studies. |
+| Message Board | Shared guestbook with newest-first notes, relative timestamps and live refresh. |
+| New Note | Compose form for name and message with validation, counters and rate limiting. |
+| Contact | Contact note, email/social rows, location shortcut, link to the board. |
+| Gallery | Sample artwork rendered via Kitty/iTerm2/Sixel/half-blocks. |
+| Help | Complete key reference. |
 
 ## Image behaviour
 
@@ -132,38 +210,55 @@ IMAGE_PROTOCOL=kitty go run ./cmd/server
 ```text
 cmd/server/            process entry point, signals, graceful shutdown
 internal/config/       environment configuration and validation
-internal/sshserver/    Wish server, per-session model/renderer wiring
+internal/profile/      portfolio schema, validation and default content
+internal/board/        concurrency-safe, file-backed message board store
+internal/sshserver/    Wish server, loads profile + board, wires sessions
 internal/terminal/     Bubble Tea model, update loop, views, styles
 internal/animations/   Tarang wrappers for welcome/title/loading effects
 internal/images/       protocol detection, go-termimg integration, fallbacks
 assets/                embedded PNG artwork
+profile.json           editable portfolio content
 ```
 
 Notable design choices:
 
 - **One model per connection.** `handler` constructs a new `terminal.Model` and
   `images.Engine` for each SSH session. No global mutable UI state exists.
+- **Shared only where intended.** The profile is immutable after startup and
+  the board store serialises reads and writes behind a mutex.
+- **Persistence that fails safely.** A note is written to disk before it is
+  added to the in-memory board, so a failed write never shows a phantom post.
+- **Untrusted text is cleaned twice.** Compose input, stored notes and profile
+  strings are stripped of control characters before rendering.
+- **Layout budgets.** Every screen draws into a line budget derived from the
+  terminal height; long-form screens (About, Project detail, Contact, Message
+  board) scroll inside that window. Tests assert no line exceeds the terminal
+  width or height at sizes from 40×15 to 120×40.
 - **Animations are just commands.** Tarang's adapter schedules ticks as Bubble
-  Tea commands; there is no second render loop. A finished or reduced-motion
-  animation schedules nothing.
-- **Images render off the event loop.** Decoding and rasterising happen inside a
-  `tea.Cmd`. Tokens discard stale results after a protocol switch or resize.
-- **View fields, not program options.** Alt-screen, window title and mouse mode
-  are declared on `tea.View`, following Bubble Tea v2.
+  Tea commands; there is no second render loop.
 - **No OS shell.** The session handler returns a model; it never starts a
   process or reads host files.
 
 ## Docker
 
 ```sh
-docker build -t ssh-terminal .
+docker build -t ssh-portfolio .
 docker run --rm -p 2222:2222 \
-  -v ssh-terminal-key:/data \
-  ssh-terminal
+  -v ssh-portfolio-data:/data \
+  ssh-portfolio
 ```
 
-The image runs as an unprivileged user. `/data` holds the generated host key, so
-mount a volume if you want clients to see a stable host key between restarts.
+The image runs as an unprivileged user. `/data` holds the generated host key
+and the message board (`BOARD_PATH=/data/messages.json`), so mount a volume to
+keep both stable between restarts. To customise the profile in Docker, mount
+your own file and point `PROFILE_PATH` at it:
+
+```sh
+docker run --rm -p 2222:2222 \
+  -v ssh-portfolio-data:/data \
+  -v "$PWD/profile.json:/app/profile.json:ro" \
+  ssh-portfolio
+```
 
 ## Railway
 
@@ -172,9 +267,9 @@ The repository includes a multi-stage `Dockerfile` and `railway.toml`.
 1. Create a Railway project from the repository (the Dockerfile builder is
    selected automatically).
 2. Railway injects `PORT`; the server binds `0.0.0.0:$PORT`.
-3. Attach a volume mounted at `/data` so `SSH_HOST_KEY_PATH` survives deploys.
-   Without a volume the key is regenerated and SSH clients will warn about a
-   changed host key.
+3. Attach a volume mounted at `/data` so the SSH host key and the message board
+   survive deploys. Without a volume the host key is regenerated (clients warn
+   about a changed host key) and posted notes are lost on restart.
 4. Expose the service over TCP. Railway's public networking supports raw TCP;
    connect with the host and port it gives you:
 
@@ -183,6 +278,8 @@ The repository includes a multi-stage `Dockerfile` and `railway.toml`.
    ```
 
 Optional variables: `APP_NAME`, `MOTION=off`, `IMAGE_PROTOCOL=auto`.
+`PROFILE_PATH=/app/profile.json` and `BOARD_PATH=/data/messages.json` are set in
+the image.
 
 ## Development
 
@@ -196,20 +293,25 @@ The Tarang Bubble Tea adapter is published as a separate module that declares
 its root dependency as `v0.0.0` for in-repo development. `go.mod` pins both to
 the same commit with a `replace` directive; keep them in sync when upgrading.
 
-Tests cover configuration parsing, protocol detection, half-block rendering,
-menu navigation, per-model isolation, responsive layout at several terminal
-sizes, view rendering at tiny sizes, and an SSH integration test that connects
-with a real client, requests a PTY, reads the welcome screen and quits. The
-integration test also verifies that two simultaneous sessions advance
-independently.
+Tests cover configuration parsing, profile loading and validation, the message
+board store (sanitisation, limits, persistence, corruption handling, concurrent
+writers), protocol detection, half-block rendering, navigation, compose
+validation and rate limiting, scrolling and pagination, per-model isolation,
+responsive layout at eight terminal sizes across all screens and states, and
+SSH integration tests that connect real clients, exercise the welcome/quit
+flow and post a note from one session that a second session reads back.
 
 ## Security notes
 
 This is a prototype. By default Wish accepts every client without
 authentication. That is convenient for a local demo, but before exposing it to
 the internet add authentication, connection rate limiting and host-key
-management appropriate to your deployment. The application itself still does not
+management appropriate to your deployment. The application itself does not
 provide a shell or file access, but the SSH endpoint is open.
+
+The message board is public to anyone who can connect. Input is sanitised and
+size-limited, posts are rate limited per session, and the store is capped at
+200 notes, but there is no content moderation or authentication of authors.
 
 ## Limitations
 
@@ -217,5 +319,6 @@ provide a shell or file access, but the SSH endpoint is open.
   `IMAGE_PROTOCOL` or the gallery's protocol switcher when in doubt.
 - Native protocol output depends on the client and any multiplexer (tmux, screen)
   in between. Half-blocks are the dependable baseline.
-- No persistence: sessions are ephemeral by design.
-- No audio, mouse interaction or collaborative features.
+- Message board storage is a single JSON file intended for modest traffic; a
+  database would be a better fit for very busy deployments.
+- No audio or mouse interaction.

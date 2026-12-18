@@ -2,18 +2,22 @@ package terminal
 
 import (
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 
 	"terminalapp/internal/animations"
+	"terminalapp/internal/board"
 	"terminalapp/internal/images"
 )
 
 // Update handles every message for one SSH session. The model is a value, so
 // each client gets an independent screen, cursor, animation set and image
-// renderer without any shared mutable UI state.
+// renderer without any shared mutable UI state. Only the message board store
+// is shared, and it is concurrency-safe.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -39,6 +43,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.imageErr = ""
 		}
 		return m, nil
+
+	case boardTickMsg:
+		if msg.token != m.boardToken {
+			return m, nil
+		}
+		m.refreshBoard()
+		if m.screen != ScreenBoard && m.screen != ScreenCompose {
+			return m, nil
+		}
+		return m, boardTick(msg.token)
 
 	case quitAfterMsg:
 		return m, tea.Quit
@@ -67,12 +81,19 @@ func (m Model) resize(width, height int) (tea.Model, tea.Cmd) {
 func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 
-	// Quit is global. ctrl+c is the escape hatch even while an animation or
-	// image render is still running.
-	switch key {
-	case "ctrl+c":
+	// ctrl+c is the escape hatch everywhere, including while composing.
+	if key == "ctrl+c" {
 		return m, tea.Quit
-	case "q", "Q":
+	}
+
+	// While writing a note every printable key belongs to the field, so q must
+	// not quit the session there.
+	if m.screen == ScreenCompose {
+		return m.handleComposeKey(msg, key)
+	}
+
+	// Quit is global on every other screen.
+	if key == "q" || key == "Q" {
 		return m.beginExit()
 	}
 
@@ -80,12 +101,12 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case ScreenWelcome:
 		switch key {
 		case "enter", "space", "tab", "right", "down", "s":
-			return m.openMenu()
+			return m.openHome()
 		case "esc", "escape":
 			return m.beginExit()
 		}
 
-	case ScreenMenu:
+	case ScreenHome:
 		switch key {
 		case "up", "k", "shift+tab":
 			m.menuIndex = wrap(m.menuIndex-1, len(menuItems))
@@ -99,25 +120,106 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case "end":
 			m.menuIndex = len(menuItems) - 1
 			return m, nil
-		case "1", "2", "3", "4":
-			m.menuIndex = int(key[0] - '1')
-			return m.activateMenu()
 		case "enter", "space", "right":
 			return m.activateMenu()
 		case "esc", "escape", "left", "backspace":
 			return m.beginExit()
+		default:
+			if idx, ok := menuIndexForKey(key); ok {
+				m.menuIndex = idx
+				return m.activateMenu()
+			}
 		}
 
-	case ScreenAbout, ScreenHelp:
+	case ScreenAbout:
 		switch key {
 		case "esc", "escape", "left", "backspace", "h":
-			return m.openMenu()
+			return m.openHome()
+		}
+		if delta, ok := scrollDelta(key, m.bodyBudget()); ok {
+			m.aboutOffset = m.scrollContent(m.aboutContent(), m.aboutOffset, delta)
+			return m, nil
+		}
+
+	case ScreenHelp:
+		switch key {
+		case "esc", "escape", "left", "backspace", "h":
+			return m.openHome()
+		}
+
+	case ScreenContact:
+		switch key {
+		case "m", "M", "b", "B":
+			return m.openBoard()
+		case "esc", "escape", "left", "backspace", "h":
+			return m.openHome()
+		}
+		if delta, ok := scrollDelta(key, m.bodyBudget()); ok {
+			m.contactOffset = m.scrollContent(m.contactContent(), m.contactOffset, delta)
+			return m, nil
+		}
+
+	case ScreenProjects:
+		switch key {
+		case "up", "k", "shift+tab":
+			m.projectIndex = wrap(m.projectIndex-1, len(m.profile().Projects))
+			return m, nil
+		case "down", "j", "tab":
+			m.projectIndex = wrap(m.projectIndex+1, len(m.profile().Projects))
+			return m, nil
+		case "home", "g":
+			m.projectIndex = 0
+			return m, nil
+		case "end":
+			if n := len(m.profile().Projects); n > 0 {
+				m.projectIndex = n - 1
+			}
+			return m, nil
+		case "enter", "space", "right":
+			return m.openProjectDetail()
+		case "esc", "escape", "left", "backspace", "h":
+			return m.openHome()
+		}
+
+	case ScreenProjectDetail:
+		switch key {
+		case "left":
+			m.projectIndex = wrap(m.projectIndex-1, len(m.profile().Projects))
+			m.detailOffset = 0
+			return m, nil
+		case "right":
+			m.projectIndex = wrap(m.projectIndex+1, len(m.profile().Projects))
+			m.detailOffset = 0
+			return m, nil
+		case "esc", "escape", "backspace", "h":
+			return m.openProjects()
+		}
+		if delta, ok := scrollDelta(key, m.bodyBudget()); ok {
+			m.detailOffset = m.scrollContent(m.projectDetailContent(), m.detailOffset, delta)
+			return m, nil
+		}
+
+	case ScreenBoard:
+		switch key {
+		case "n", "N", "enter", "space", "right":
+			return m.openCompose()
+		case "r", "R":
+			m.refreshBoard()
+			m.boardNotice = "Board refreshed."
+			return m, nil
+		case "esc", "escape", "left", "backspace", "h":
+			return m.openHome()
+		}
+		if delta, ok := scrollDelta(key, m.bodyBudget()); ok {
+			maxOff := max(0, len(m.boardLines(m.bodyWidth()))-m.boardAvail())
+			m.boardOffset = clamp(m.boardOffset+delta, 0, maxOff)
+			return m, nil
 		}
 
 	case ScreenGallery:
 		switch key {
 		case "esc", "escape", "left", "backspace", "h":
-			return m.openMenu()
+			return m.openHome()
 		case "tab", "right", "l":
 			return m.cycleProtocol(1)
 		case "shift+tab":
@@ -135,16 +237,54 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) openMenu() (tea.Model, tea.Cmd) {
+// scrollDelta maps navigation keys to a scroll step for the current page.
+func scrollDelta(key string, pageHeight int) (int, bool) {
+	switch key {
+	case "up", "k":
+		return -1, true
+	case "down", "j":
+		return 1, true
+	case "pgup":
+		return -max(1, pageHeight-2), true
+	case "pgdown", " ":
+		return max(1, pageHeight-2), true
+	case "home":
+		return -1 << 20, true
+	case "end", "G":
+		return 1 << 20, true
+	}
+	return 0, false
+}
+
+// scrollContent clamps a scroll offset to the scrollable range for lines.
+func (m Model) scrollContent(lines []string, offset, delta int) int {
+	maxOff := max(0, len(lines)-m.bodyBudget())
+	return clamp(offset+delta, 0, maxOff)
+}
+
+func menuIndexForKey(key string) (int, bool) {
+	if len(key) != 1 || key[0] < '1' || key[0] > '9' {
+		return 0, false
+	}
+	idx := int(key[0] - '1')
+	if idx >= len(menuItems) {
+		return 0, false
+	}
+	return idx, true
+}
+
+func (m Model) openHome() (tea.Model, tea.Cmd) {
 	// Stop the welcome reveal in the background so returning to the menu does
 	// not leave an idle animation ticking.
 	m.welcome.Pause()
 
-	m.screen = ScreenMenu
+	m.screen = ScreenHome
 	m.back = ScreenWelcome
 	m.imageToken++
 	m.imageLoading = false
 	m.hasLoading = false
+	m.boardToken++ // stop any board refresh tick
+	m.boardNotice = ""
 	m.title = m.titleAnimation()
 	m.hasTitle = true
 	return m, m.title.Init()
@@ -156,17 +296,228 @@ func (m Model) activateMenu() (tea.Model, tea.Cmd) {
 	}
 	target := menuItems[m.menuIndex].Target
 	switch target {
+	case ScreenBoard:
+		return m.openBoard()
 	case ScreenGallery:
 		return m.openGallery()
-	case ScreenAbout, ScreenHelp:
+	case ScreenAbout, ScreenProjects, ScreenContact, ScreenHelp:
 		m.screen = target
-		m.back = ScreenMenu
+		m.back = ScreenHome
+		m.boardToken++
+		m.boardNotice = ""
+		switch target {
+		case ScreenAbout:
+			m.aboutOffset = 0
+		case ScreenContact:
+			m.contactOffset = 0
+		case ScreenProjects:
+			if n := len(m.profile().Projects); n > 0 {
+				m.projectIndex = clamp(m.projectIndex, 0, n-1)
+			} else {
+				m.projectIndex = 0
+			}
+		}
 		return m, nil
 	case ScreenGoodbye:
 		return m.beginExit()
 	default:
 		return m, nil
 	}
+}
+
+func (m Model) openProjects() (tea.Model, tea.Cmd) {
+	m.screen = ScreenProjects
+	m.back = ScreenHome
+	if n := len(m.profile().Projects); n > 0 {
+		m.projectIndex = clamp(m.projectIndex, 0, n-1)
+	} else {
+		m.projectIndex = 0
+	}
+	return m, nil
+}
+
+func (m Model) openProjectDetail() (tea.Model, tea.Cmd) {
+	if len(m.profile().Projects) == 0 {
+		return m, nil
+	}
+	m.projectIndex = clamp(m.projectIndex, 0, len(m.profile().Projects)-1)
+	m.screen = ScreenProjectDetail
+	m.back = ScreenProjects
+	m.detailOffset = 0
+	return m, nil
+}
+
+func (m Model) openBoard() (tea.Model, tea.Cmd) {
+	m.screen = ScreenBoard
+	m.back = ScreenHome
+	m.imageToken++
+	m.imageLoading = false
+	m.hasLoading = false
+	m.boardToken++
+	m.boardNotice = ""
+	m.boardOffset = 0
+	m.refreshBoard()
+	return m, boardTick(m.boardToken)
+}
+
+func (m *Model) refreshBoard() {
+	m.boardMessages = m.opts.Board.List()
+	total := len(m.boardLines(m.bodyWidth()))
+	maxOff := max(0, total-m.boardAvail())
+	m.boardOffset = clamp(m.boardOffset, 0, maxOff)
+}
+
+func (m Model) openCompose() (tea.Model, tea.Cmd) {
+	m.screen = ScreenCompose
+	m.boardNotice = ""
+	m.composeAuthor = board.PrefillAuthor(m.session.User)
+	m.composeBody = ""
+	m.composeErr = ""
+	m.boardNotice = ""
+	if strings.TrimSpace(m.composeAuthor) != "" {
+		m.composeField = 1
+	} else {
+		m.composeField = 0
+	}
+	return m, nil
+}
+
+func (m Model) handleComposeKey(msg tea.KeyPressMsg, key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "esc", "escape":
+		m.screen = ScreenBoard
+		m.composeErr = ""
+		m.refreshBoard()
+		return m, nil
+	case "tab", "down":
+		m.composeField = 1
+		m.composeErr = ""
+		return m, nil
+	case "shift+tab", "up":
+		m.composeField = 0
+		m.composeErr = ""
+		return m, nil
+	case "enter":
+		if m.composeField == 0 {
+			author, err := board.ValidateAuthor(m.composeAuthor)
+			if err != nil {
+				m.composeErr = err.Error()
+				return m, nil
+			}
+			m.composeAuthor = author
+			m.composeField = 1
+			m.composeErr = ""
+			return m, nil
+		}
+		return m.submitCompose()
+	case "backspace", "ctrl+h", "delete":
+		if m.composeField == 0 {
+			m.composeAuthor = dropLastRune(m.composeAuthor)
+		} else {
+			m.composeBody = dropLastRune(m.composeBody)
+		}
+		m.composeErr = ""
+		return m, nil
+	case "ctrl+u":
+		if m.composeField == 0 {
+			m.composeAuthor = ""
+		} else {
+			m.composeBody = ""
+		}
+		m.composeErr = ""
+		return m, nil
+	}
+
+	// Printable input, including space and pasted text.
+	text := msg.Text
+	if key == "space" && text == "" {
+		text = " "
+	}
+	if text == "" || msg.Mod&(tea.ModCtrl|tea.ModAlt) != 0 {
+		return m, nil
+	}
+	m.appendComposeText(text)
+	return m, nil
+}
+
+func (m *Model) appendComposeText(text string) {
+	clean := strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\r' || r == '\t' {
+			return ' '
+		}
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return -1
+	}, text)
+	if clean == "" {
+		return
+	}
+
+	if m.composeField == 0 {
+		runes := []rune(m.composeAuthor)
+		for _, r := range clean {
+			if len(runes) >= board.MaxAuthorRunes {
+				break
+			}
+			runes = append(runes, r)
+		}
+		m.composeAuthor = string(runes)
+	} else {
+		runes := []rune(m.composeBody)
+		for _, r := range clean {
+			if len(runes) >= board.MaxBodyRunes {
+				break
+			}
+			runes = append(runes, r)
+		}
+		m.composeBody = string(runes)
+	}
+	m.composeErr = ""
+}
+
+func (m Model) submitCompose() (tea.Model, tea.Cmd) {
+	author, err := board.ValidateAuthor(m.composeAuthor)
+	if err != nil {
+		m.composeErr = err.Error()
+		return m, nil
+	}
+	body, err := board.ValidateBody(m.composeBody)
+	if err != nil {
+		m.composeErr = err.Error()
+		return m, nil
+	}
+
+	const postInterval = 5 * time.Second
+	now := time.Now()
+	if !m.lastPost.IsZero() && now.Sub(m.lastPost) < postInterval {
+		m.composeErr = "Please wait a moment before posting another note."
+		return m, nil
+	}
+
+	if _, err := m.opts.Board.Post(author, body); err != nil {
+		slog.Error("post message board note", "error", err)
+		m.composeErr = "Could not save your note. Please try again."
+		return m, nil
+	}
+
+	m.lastPost = now
+	m.composeAuthor = author
+	m.composeBody = ""
+	m.composeErr = ""
+	m.boardOffset = 0
+	m.boardNotice = "Note posted — thank you."
+	m.screen = ScreenBoard
+	m.refreshBoard()
+	return m, nil
+}
+
+func dropLastRune(s string) string {
+	runes := []rune(s)
+	if len(runes) == 0 {
+		return s
+	}
+	return string(runes[:len(runes)-1])
 }
 
 func (m Model) beginExit() (tea.Model, tea.Cmd) {
@@ -176,13 +527,16 @@ func (m Model) beginExit() (tea.Model, tea.Cmd) {
 	m.screen = ScreenGoodbye
 	m.imageLoading = false
 	m.hasLoading = false
+	m.boardToken++
 	m.welcome.Pause()
 	return m, quitAfter(900 * time.Millisecond)
 }
 
 func (m Model) openGallery() (tea.Model, tea.Cmd) {
 	m.screen = ScreenGallery
-	m.back = ScreenMenu
+	m.back = ScreenHome
+	m.boardToken++
+	m.boardNotice = ""
 	m.imageToken++
 	m.imageLoading = true
 	m.imageBody = ""
@@ -273,10 +627,10 @@ func (m Model) renderImageCmd(token int, protocol images.Protocol) tea.Cmd {
 // wrap and break the layout.
 func (m Model) imageSize() (int, int) {
 	if m.compact() {
-		return clamp(m.bodyWidth(), 14, 64), clamp(m.height-10, 4, 12)
+		return clamp(m.bodyWidth(), 14, 64), clamp(m.height-12, 4, 12)
 	}
 	width := clamp(m.contentWidth(), 18, 78)
-	height := clamp(m.height-16, 5, 20)
+	height := clamp(m.height-18, 5, 20)
 	return width, height
 }
 
@@ -313,22 +667,43 @@ func wrap(i, n int) int {
 	return i
 }
 
-// cleanLine keeps error text inside the card and removes control characters
-// that would disturb the layout.
+// cleanLine keeps text inside one line of the card: control characters are
+// replaced and the value is truncated to width terminal cells.
 func cleanLine(s string, width int) string {
 	s = strings.Map(func(r rune) rune {
 		if r == '\n' || r == '\r' || r == '\t' {
 			return ' '
 		}
-		return r
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return -1
 	}, s)
 	s = strings.Join(strings.Fields(s), " ")
-	runes := []rune(s)
-	if width > 0 && len(runes) > width {
-		if width <= 1 {
-			return string(runes[:width])
-		}
-		return string(runes[:width-1]) + "…"
+	return truncateWidth(s, width)
+}
+
+// truncateWidth shortens s to fit in width cells, adding an ellipsis when it
+// had to cut text. width <= 0 returns an empty string.
+func truncateWidth(s string, width int) string {
+	if width <= 0 {
+		return ""
 	}
-	return s
+	if displayWidth(s) <= width {
+		return s
+	}
+	if width == 1 {
+		return "…"
+	}
+	var b strings.Builder
+	used := 0
+	for _, r := range s {
+		rw := runeWidth(r)
+		if used+rw > width-1 {
+			break
+		}
+		b.WriteRune(r)
+		used += rw
+	}
+	return strings.TrimRight(b.String(), " ") + "…"
 }

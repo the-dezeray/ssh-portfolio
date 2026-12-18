@@ -4,10 +4,11 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/vyrx-dev/tarang"
 
 	"terminalapp/internal/animations"
+	"terminalapp/internal/board"
 	"terminalapp/internal/images"
+	"terminalapp/internal/profile"
 )
 
 // Screen identifies one top-level view.
@@ -15,10 +16,15 @@ type Screen int
 
 const (
 	ScreenWelcome Screen = iota
-	ScreenMenu
+	ScreenHome
 	ScreenAbout
-	ScreenHelp
+	ScreenProjects
+	ScreenProjectDetail
+	ScreenBoard
+	ScreenCompose
+	ScreenContact
 	ScreenGallery
+	ScreenHelp
 	ScreenGoodbye
 )
 
@@ -26,14 +32,24 @@ func (s Screen) String() string {
 	switch s {
 	case ScreenWelcome:
 		return "welcome"
-	case ScreenMenu:
-		return "menu"
+	case ScreenHome:
+		return "home"
 	case ScreenAbout:
 		return "about"
-	case ScreenHelp:
-		return "help"
+	case ScreenProjects:
+		return "projects"
+	case ScreenProjectDetail:
+		return "project"
+	case ScreenBoard:
+		return "board"
+	case ScreenCompose:
+		return "compose"
+	case ScreenContact:
+		return "contact"
 	case ScreenGallery:
 		return "gallery"
+	case ScreenHelp:
+		return "help"
 	case ScreenGoodbye:
 		return "goodbye"
 	default:
@@ -41,7 +57,7 @@ func (s Screen) String() string {
 	}
 }
 
-// MenuItem is one row on the main navigation screen.
+// MenuItem is one row on the home screen.
 type MenuItem struct {
 	Number      string
 	Title       string
@@ -50,10 +66,13 @@ type MenuItem struct {
 }
 
 var menuItems = []MenuItem{
-	{Number: "01", Title: "Image Gallery", Description: "Render a sample over SSH", Target: ScreenGallery},
-	{Number: "02", Title: "About", Description: "Architecture, stack and session", Target: ScreenAbout},
-	{Number: "03", Title: "Help", Description: "Keys and navigation", Target: ScreenHelp},
-	{Number: "04", Title: "Exit", Description: "Close this SSH session", Target: ScreenGoodbye},
+	{Number: "01", Title: "About", Description: "Background, toolkit and experience", Target: ScreenAbout},
+	{Number: "02", Title: "Projects", Description: "Selected work and case studies", Target: ScreenProjects},
+	{Number: "03", Title: "Message Board", Description: "Leave a note for future visitors", Target: ScreenBoard},
+	{Number: "04", Title: "Contact", Description: "Ways to get in touch", Target: ScreenContact},
+	{Number: "05", Title: "Gallery", Description: "Artwork rendered in the terminal", Target: ScreenGallery},
+	{Number: "06", Title: "Help", Description: "Keys and navigation", Target: ScreenHelp},
+	{Number: "07", Title: "Exit", Description: "Close this SSH session", Target: ScreenGoodbye},
 }
 
 // Session is the immutable connection information shown in the UI.
@@ -72,9 +91,12 @@ type Options struct {
 	AppName     string
 	Motion      bool
 	SampleImage string
+	Profile     profile.Profile
+	Board       *board.Store
 }
 
-// Model is the Bubble Tea model. Every SSH connection gets its own value.
+// Model is the Bubble Tea model. Every SSH connection gets its own value; the
+// message board store is the only state shared between sessions.
 type Model struct {
 	width, height int
 	screen        Screen
@@ -103,18 +125,44 @@ type Model struct {
 	imageLoading  bool
 	imageToken    int
 
-	notice string
+	// Scroll offsets for long-form screens.
+	aboutOffset   int
+	detailOffset  int
+	contactOffset int
+
+	// Projects
+	projectIndex int
+
+	// Message board. boardToken invalidates refresh ticks after leaving.
+	boardMessages []board.Message
+	boardOffset   int
+	boardNotice   string
+	boardToken    int
+
+	// Compose form
+	composeField  int
+	composeAuthor string
+	composeBody   string
+	composeErr    string
+	lastPost      time.Time
 }
 
 // NewModel constructs the initial model for a connection.
 func NewModel(session Session, renderer *images.Engine, opts Options) Model {
 	if opts.AppName == "" {
-		opts.AppName = "TERMINAL EXPERIENCE"
+		opts.AppName = "PORTFOLIO"
 	}
 	if opts.SampleImage == "" {
 		opts.SampleImage = "images/sample.png"
 	}
+	if opts.Profile.Name == "" {
+		opts.Profile = profile.Default()
+	}
+	if opts.Board == nil {
+		opts.Board = board.NewMemory()
+	}
 
+	reduced := !opts.Motion || animations.ReducedMotionFromEnv(session.Env)
 	m := Model{
 		width:    session.Width,
 		height:   session.Height,
@@ -124,11 +172,15 @@ func NewModel(session Session, renderer *images.Engine, opts Options) Model {
 		opts:     opts,
 		styles:   NewStyles(),
 		renderer: renderer,
-		motion:   opts.Motion && !animations.ReducedMotionFromEnv(session.Env),
-		welcome: animations.Welcome(opts.AppName, "Explore something different.", animations.Settings{
-			ReducedMotion: !opts.Motion || animations.ReducedMotionFromEnv(session.Env),
-			Profile:       animations.ProfileFromEnv(session.Env),
-		}),
+		motion:   !reduced,
+		welcome: animations.Welcome(
+			cleanLine(opts.Profile.Name, 34),
+			cleanLine(opts.Profile.Role, 34),
+			animations.Settings{
+				ReducedMotion: reduced,
+				Profile:       animations.ProfileFromEnv(session.Env),
+			},
+		),
 		imageProtocol: images.Halfblocks,
 	}
 	if renderer != nil {
@@ -151,11 +203,15 @@ func (m Model) animSettings() animations.Settings {
 }
 
 func (m Model) titleAnimation() animations.Model {
-	return animations.Title(m.opts.AppName, m.animSettings())
+	return animations.Title(cleanLine(m.profile().Name, 42), m.animSettings())
 }
 
 func (m Model) loadingAnimation() animations.Model {
 	return animations.Loading("PREPARING GALLERY", m.animSettings())
+}
+
+func (m Model) profile() profile.Profile {
+	return m.opts.Profile
 }
 
 // messages used by asynchronous image work and the graceful exit screen.
@@ -170,12 +226,18 @@ type galleryStartMsg struct{}
 
 type quitAfterMsg struct{}
 
+type boardTickMsg struct {
+	token int
+}
+
 func quitAfter(d time.Duration) tea.Cmd {
 	return tea.Tick(d, func(time.Time) tea.Msg { return quitAfterMsg{} })
 }
 
-// profile returns the Tarang ANSI profile for this session. Kept as a helper
-// so future screens can build their own animated pieces consistently.
-func (m Model) profile() tarang.ColorProfile {
-	return animations.ProfileFromEnv(m.session.Env)
+// boardTick schedules a background refresh while the visitor is reading or
+// writing on the message board. Leaving the board invalidates the token.
+func boardTick(token int) tea.Cmd {
+	return tea.Tick(4*time.Second, func(time.Time) tea.Msg {
+		return boardTickMsg{token: token}
+	})
 }

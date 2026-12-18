@@ -1,0 +1,117 @@
+{
+  "name": "Desiree Chingwaru",
+  "role": "Software Engineer",
+  "tagline": "I build dependable systems and thoughtful interfaces — from backend services to tools people genuinely enjoy using.",
+  "location": "Botswana · Remote-friendly",
+  "availability": "Open to new opportunities",
+  "email": "chingwaru.desiree@gmail.com",
+  "contact_note": "I'm always happy to talk about backend engineering, developer tools, speech technology or new opportunities. Email is the quickest way to reach me.",
+  "about": [
+    "I'm a software engineer who enjoys turning ambiguous problems into simple, reliable systems. My work sits at the intersection of backend engineering, developer tooling and product design.",
+    "I care about clean architecture, measurable performance and interfaces that respect people's time. Lately I've been building with Go, TypeScript and Python — and shipping small tools that make everyday work faster."
+  ],
+  "socials": [
+    {
+      "label": "GitHub",
+      "handle": "@the-dezeray",
+      "url": "https://github.com/the-dezeray"
+    },
+    {
+      "label": "Email",
+      "handle": "chingwaru.desiree@gmail.com",
+      "url": "mailto:chingwaru.desiree@gmail.com"
+    }
+  ],
+  "skills": [
+    {
+      "title": "Languages",
+      "skills": ["Go", "TypeScript", "Python", "SQL"]
+    },
+    {
+      "title": "Backend",
+      "skills": ["REST", "PostgreSQL", "Redis", "Docker"]
+    },
+    {
+      "title": "Frontend",
+      "skills": ["React", "Next.js", "Tailwind CSS"]
+    },
+    {
+      "title": "Practices",
+      "skills": ["Testing", "CI/CD", "System design"]
+    }
+  ],
+  "experience": [
+    {
+      "role": "Independent Software Engineer",
+      "company": "Self-directed",
+      "period": "Present",
+      "summary": "Designing and shipping full-stack tools across speech technology, publishing and developer tooling.",
+      "highlights": [
+        "Built AfriScribe, an offline speech transcription and translation app for African languages.",
+        "Created HumanOnly, a human-participation evidence layer for online publishing.",
+        "Built this SSH portfolio as a single Go binary with no shell access."
+      ]
+    },
+    {
+      "role": "Open Source & Research",
+      "company": "Community projects",
+      "period": "Ongoing",
+      "summary": "Publishing reproducible research and practical open tools, from speech models to local-first search.",
+      "highlights": [
+        "Fine-tuned Whisper for Setswana with a measured, reproducible evaluation ladder.",
+        "Exploring local-first search across files, documents and handwritten notes."
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "SSH Portfolio",
+      "year": "2026",
+      "tagline": "A portfolio and shared message board that lives entirely in your terminal.",
+      "description": "A single Go binary that turns an SSH connection into a fast, keyboard-driven portfolio. It renders a responsive Bubble Tea interface, supports native terminal artwork, and includes a shared, persisted message board for visitors. No shell, no filesystem exposure, no web server required.",
+      "stack": ["Go", "Wish v2", "Bubble Tea v2", "Lip Gloss v2", "SSH"],
+      "highlights": [
+        "Zero-install: visitors simply run ssh and step into the portfolio.",
+        "Shared message board persisted as JSON with atomic writes.",
+        "Responsive layout that adapts to terminal size and capabilities."
+      ],
+      "link": "https://github.com/the-dezeray/ssh-portfolio"
+    },
+    {
+      "name": "AfriScribe",
+      "year": "2026",
+      "tagline": "Offline speech transcription and translation for African languages.",
+      "description": "A web application that transcribes and translates African-language speech entirely offline, making speech tooling usable without reliable connectivity or paid cloud APIs.",
+      "stack": ["Python", "JavaScript", "HTML", "CSS"],
+      "highlights": [
+        "Offline-first transcription and translation workflow.",
+        "Designed for low-connectivity environments."
+      ],
+      "link": "https://github.com/the-dezeray/afriscribe"
+    },
+    {
+      "name": "Setswana Whisper",
+      "year": "2026",
+      "tagline": "Fine-tuning Whisper for Setswana with a reproducible evaluation ladder.",
+      "description": "A reproducible research project that fine-tunes Whisper for Setswana (tsn): a measured model-size sweep, a documented data ladder and a technical report so results can be verified and extended.",
+      "stack": ["Python", "Whisper", "Machine Learning"],
+      "highlights": [
+        "Measured size sweep across model variants.",
+        "Reproducible data and evaluation pipeline."
+      ],
+      "link": "https://github.com/the-dezeray/setswana-whisper"
+    },
+    {
+      "name": "HumanOnly",
+      "year": "2026",
+      "tagline": "A human-participation evidence layer for online publishing.",
+      "description": "A prototype exploring how online publishing can prove meaningful human participation. Built for the BUILD 4 ALL prototype programme.",
+      "stack": ["TypeScript", "CSS", "JavaScript"],
+      "highlights": [
+        "Prototype evidence layer for human-authored content.",
+        "Built rapidly for the BUILD 4 ALL programme."
+      ],
+      "link": "https://github.com/the-dezeray/humanonly"
+    }
+  ]
+}

@@ -4,6 +4,7 @@
 .vscode
 .idea
 .ssh
+.data
 Dockerfile
 .dockerignore
 README.md

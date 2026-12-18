@@ -22,8 +22,13 @@ type Config struct {
 	Addr string
 	// HostKeyPath is the private host key. It is generated when missing.
 	HostKeyPath string
-	// AppName is shown in the UI and in the terminal window title.
+	// AppName is shown in the top bar and in the terminal window title.
 	AppName string
+	// ProfilePath points at the portfolio content JSON. A missing file falls
+	// back to the built-in sample profile.
+	ProfilePath string
+	// BoardPath is the JSON file backing the shared message board.
+	BoardPath string
 	// Motion enables the Tarang entrance animations.
 	Motion bool
 	// ImageProtocol can be auto, kitty, sixel, iterm2, or halfblocks.
@@ -39,7 +44,9 @@ func Default() Config {
 	return Config{
 		Addr:          net.JoinHostPort("0.0.0.0", DefaultPort),
 		HostKeyPath:   ".ssh/id_ed25519",
-		AppName:       "TERMINAL EXPERIENCE",
+		AppName:       "PORTFOLIO",
+		ProfilePath:   "profile.json",
+		BoardPath:     ".data/messages.json",
 		Motion:        true,
 		ImageProtocol: "auto",
 	}
@@ -54,7 +61,9 @@ func Default() Config {
 //	SSH_PORT            listen port when SSH_ADDR is not set
 //	PORT                platform-provided port (Railway); wins over SSH_PORT
 //	SSH_HOST_KEY_PATH   private host key path
-//	APP_NAME            application title
+//	APP_NAME            application title shown in the top bar
+//	PROFILE_PATH        portfolio content JSON (missing file uses built-in sample)
+//	BOARD_PATH          shared message board JSON file
 //	MOTION              on/off (also accepts true/false, 1/0)
 //	IMAGE_PROTOCOL      auto, kitty, sixel, iterm2, halfblocks
 //	SSH_IDLE_TIMEOUT    Go duration, e.g. 30m
@@ -78,6 +87,12 @@ func Load() (Config, error) {
 	}
 	if v := strings.TrimSpace(os.Getenv("APP_NAME")); v != "" {
 		cfg.AppName = v
+	}
+	if v := strings.TrimSpace(os.Getenv("PROFILE_PATH")); v != "" {
+		cfg.ProfilePath = v
+	}
+	if v := strings.TrimSpace(os.Getenv("BOARD_PATH")); v != "" {
+		cfg.BoardPath = v
 	}
 	if v, ok := lookupEnv("MOTION"); ok {
 		on, err := parseBool(v)
@@ -120,6 +135,9 @@ func (c Config) Validate() error {
 	}
 	if strings.TrimSpace(c.HostKeyPath) == "" {
 		return fmt.Errorf("host key path is empty")
+	}
+	if strings.TrimSpace(c.BoardPath) == "" {
+		return fmt.Errorf("message board path is empty")
 	}
 	switch c.ImageProtocol {
 	case "", "auto", "kitty", "sixel", "iterm2", "halfblocks":

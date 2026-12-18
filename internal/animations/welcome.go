@@ -68,9 +68,9 @@ func options(s Settings) []bttarang.Option {
 
 func accentGradient() tarang.Gradient {
 	return tarang.NewGradient(
+		tarang.MustHex("#5eead4"),
 		tarang.MustHex("#38bdf8"),
-		tarang.MustHex("#818cf8"),
-		tarang.MustHex("#f472b6"),
+		tarang.MustHex("#fbbf24"),
 	)
 }
 

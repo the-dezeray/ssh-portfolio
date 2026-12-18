@@ -12,7 +12,8 @@ func clearEnv(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
 		"SSH_ADDR", "SSH_HOST", "SSH_PORT", "PORT", "SSH_HOST_KEY_PATH",
-		"APP_NAME", "MOTION", "IMAGE_PROTOCOL", "SSH_IDLE_TIMEOUT", "SSH_MAX_TIMEOUT",
+		"APP_NAME", "PROFILE_PATH", "BOARD_PATH", "MOTION", "IMAGE_PROTOCOL",
+		"SSH_IDLE_TIMEOUT", "SSH_MAX_TIMEOUT",
 	} {
 		t.Setenv(key, "")
 	}
@@ -39,6 +40,29 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if cfg.ImageProtocol != "auto" {
 		t.Errorf("ImageProtocol = %q", cfg.ImageProtocol)
+	}
+	if cfg.ProfilePath != "profile.json" {
+		t.Errorf("ProfilePath = %q, want profile.json", cfg.ProfilePath)
+	}
+	if cfg.BoardPath != ".data/messages.json" {
+		t.Errorf("BoardPath = %q, want .data/messages.json", cfg.BoardPath)
+	}
+}
+
+func TestLoadProfileAndBoardPaths(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("PROFILE_PATH", "/etc/portfolio/profile.json")
+	t.Setenv("BOARD_PATH", "/data/messages.json")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.ProfilePath != "/etc/portfolio/profile.json" {
+		t.Errorf("ProfilePath = %q", cfg.ProfilePath)
+	}
+	if cfg.BoardPath != "/data/messages.json" {
+		t.Errorf("BoardPath = %q", cfg.BoardPath)
 	}
 }
 

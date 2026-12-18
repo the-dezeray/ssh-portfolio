@@ -8,16 +8,20 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
+// Palette: deep midnight panels, ivory type and two restrained signals —
+// mint for action and amber for emphasis.
 const (
-	colorBg      = "#0B0F19"
-	colorPanel   = "#0F172A"
-	colorPanel2  = "#111827"
-	colorBorder  = "#334155"
-	colorText    = "#E6EDF3"
+	colorBg      = "#070B14"
+	colorPanel   = "#0C1322"
+	colorPanel2  = "#111C30"
+	colorField   = "#16243B"
+	colorBorder  = "#24344F"
+	colorText    = "#E8EEF7"
 	colorMuted   = "#94A3B8"
 	colorFaint   = "#64748B"
-	colorAccent  = "#22D3EE"
-	colorAccent2 = "#C084FC"
+	colorAccent  = "#5EEAD4"
+	colorAccent2 = "#FBBF24"
+	colorBlue    = "#60A5FA"
 	colorPink    = "#F472B6"
 	colorGreen   = "#34D399"
 	colorYellow  = "#FBBF24"
@@ -28,39 +32,46 @@ const (
 // Styles contains every lipgloss style used by the interface. Keeping them in
 // one value makes the model cheap to copy and keeps the view code readable.
 type Styles struct {
-	Card       lipgloss.Style
-	Panel      lipgloss.Style
-	Title      lipgloss.Style
-	Subtitle   lipgloss.Style
-	Muted      lipgloss.Style
-	Faint      lipgloss.Style
-	Accent     lipgloss.Style
-	Accent2    lipgloss.Style
-	Good       lipgloss.Style
-	Warn       lipgloss.Style
-	Bad        lipgloss.Style
-	Header     lipgloss.Style
-	Footer     lipgloss.Style
-	Divider    lipgloss.Style
-	Button     lipgloss.Style
-	ButtonHint lipgloss.Style
-	Item       lipgloss.Style
-	ItemDesc   lipgloss.Style
-	Selected   lipgloss.Style
-	SelDesc    lipgloss.Style
-	Keycap     lipgloss.Style
-	Key        lipgloss.Style
-	Badge      lipgloss.Style
-	BadgeMuted lipgloss.Style
-	InfoLabel  lipgloss.Style
-	InfoValue  lipgloss.Style
+	Card           lipgloss.Style
+	Panel          lipgloss.Style
+	Title          lipgloss.Style
+	Subtitle       lipgloss.Style
+	Muted          lipgloss.Style
+	Faint          lipgloss.Style
+	Accent         lipgloss.Style
+	Accent2        lipgloss.Style
+	Good           lipgloss.Style
+	Warn           lipgloss.Style
+	Bad            lipgloss.Style
+	Header         lipgloss.Style
+	Footer         lipgloss.Style
+	Divider        lipgloss.Style
+	Button         lipgloss.Style
+	ButtonHint     lipgloss.Style
+	Item           lipgloss.Style
+	ItemDesc       lipgloss.Style
+	Selected       lipgloss.Style
+	SelDesc        lipgloss.Style
+	Keycap         lipgloss.Style
+	Key            lipgloss.Style
+	Badge          lipgloss.Style
+	BadgeMuted     lipgloss.Style
+	InfoLabel      lipgloss.Style
+	InfoValue      lipgloss.Style
+	Label          lipgloss.Style
+	Role           lipgloss.Style
+	Notice         lipgloss.Style
+	Field          lipgloss.Style
+	FieldFocused   lipgloss.Style
+	InputBox       lipgloss.Style
+	InputBoxActive lipgloss.Style
 }
 
 // NewStyles builds the palette used by every screen.
 func NewStyles() Styles {
 	card := lipgloss.NewStyle().
 		Background(lipgloss.Color(colorPanel)).
-		Border(lipgloss.DoubleBorder()).
+		Border(lipgloss.RoundedBorder()).
 		BorderForeground(lipgloss.Color(colorBorder)).
 		Padding(1, 2)
 
@@ -70,33 +81,61 @@ func NewStyles() Styles {
 		BorderForeground(lipgloss.Color(colorBorder)).
 		Padding(0, 1)
 
+	field := lipgloss.NewStyle().
+		Background(lipgloss.Color(colorField)).
+		Foreground(lipgloss.Color(colorMuted)).
+		Padding(0, 1)
+
+	fieldFocused := lipgloss.NewStyle().
+		Background(lipgloss.Color(colorField)).
+		Foreground(lipgloss.Color(colorWhite)).
+		Bold(true).
+		Padding(0, 1)
+
+	inputBox := lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(lipgloss.Color(colorBorder)).
+		Padding(0, 1)
+
+	inputBoxActive := lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(lipgloss.Color(colorAccent)).
+		Padding(0, 1)
+
 	return Styles{
-		Card:       card,
-		Panel:      panel,
-		Title:      lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorText)),
-		Subtitle:   lipgloss.NewStyle().Foreground(lipgloss.Color(colorMuted)),
-		Muted:      lipgloss.NewStyle().Foreground(lipgloss.Color(colorMuted)),
-		Faint:      lipgloss.NewStyle().Foreground(lipgloss.Color(colorFaint)),
-		Accent:     lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)),
-		Accent2:    lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent2)),
-		Good:       lipgloss.NewStyle().Foreground(lipgloss.Color(colorGreen)),
-		Warn:       lipgloss.NewStyle().Foreground(lipgloss.Color(colorYellow)),
-		Bad:        lipgloss.NewStyle().Foreground(lipgloss.Color(colorRed)),
-		Header:     lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorText)),
-		Footer:     lipgloss.NewStyle().Foreground(lipgloss.Color(colorFaint)),
-		Divider:    lipgloss.NewStyle().Foreground(lipgloss.Color(colorBorder)),
-		Button:     lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorBg)).Background(lipgloss.Color(colorAccent)).Padding(0, 2),
-		ButtonHint: lipgloss.NewStyle().Foreground(lipgloss.Color(colorMuted)),
-		Item:       lipgloss.NewStyle().Foreground(lipgloss.Color(colorText)),
-		ItemDesc:   lipgloss.NewStyle().Foreground(lipgloss.Color(colorMuted)),
-		Selected:   lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorWhite)).Background(lipgloss.Color("#1E3A8A")),
-		SelDesc:    lipgloss.NewStyle().Foreground(lipgloss.Color("#BFDBFE")),
-		Keycap:     lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorBg)).Background(lipgloss.Color(colorMuted)).Padding(0, 1),
-		Key:        lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorAccent)),
-		Badge:      lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorAccent)).Background(lipgloss.Color("#082F49")).Padding(0, 1),
-		BadgeMuted: lipgloss.NewStyle().Foreground(lipgloss.Color(colorMuted)).Background(lipgloss.Color("#1E293B")).Padding(0, 1),
-		InfoLabel:  lipgloss.NewStyle().Foreground(lipgloss.Color(colorFaint)),
-		InfoValue:  lipgloss.NewStyle().Foreground(lipgloss.Color(colorText)),
+		Card:           card,
+		Panel:          panel,
+		Title:          lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorText)),
+		Subtitle:       lipgloss.NewStyle().Foreground(lipgloss.Color(colorMuted)),
+		Muted:          lipgloss.NewStyle().Foreground(lipgloss.Color(colorMuted)),
+		Faint:          lipgloss.NewStyle().Foreground(lipgloss.Color(colorFaint)),
+		Accent:         lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)),
+		Accent2:        lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent2)),
+		Good:           lipgloss.NewStyle().Foreground(lipgloss.Color(colorGreen)),
+		Warn:           lipgloss.NewStyle().Foreground(lipgloss.Color(colorYellow)),
+		Bad:            lipgloss.NewStyle().Foreground(lipgloss.Color(colorRed)),
+		Header:         lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorText)),
+		Footer:         lipgloss.NewStyle().Foreground(lipgloss.Color(colorFaint)),
+		Divider:        lipgloss.NewStyle().Foreground(lipgloss.Color(colorBorder)),
+		Button:         lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorBg)).Background(lipgloss.Color(colorAccent)).Padding(0, 2),
+		ButtonHint:     lipgloss.NewStyle().Foreground(lipgloss.Color(colorMuted)),
+		Item:           lipgloss.NewStyle().Foreground(lipgloss.Color(colorText)),
+		ItemDesc:       lipgloss.NewStyle().Foreground(lipgloss.Color(colorMuted)),
+		Selected:       lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorWhite)).Background(lipgloss.Color("#16384A")),
+		SelDesc:        lipgloss.NewStyle().Foreground(lipgloss.Color("#CBD5E1")),
+		Keycap:         lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorBg)).Background(lipgloss.Color(colorMuted)).Padding(0, 1),
+		Key:            lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorAccent)),
+		Badge:          lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorBg)).Background(lipgloss.Color(colorAccent)).Padding(0, 1),
+		BadgeMuted:     lipgloss.NewStyle().Foreground(lipgloss.Color(colorMuted)).Background(lipgloss.Color("#1E293B")).Padding(0, 1),
+		InfoLabel:      lipgloss.NewStyle().Foreground(lipgloss.Color(colorFaint)),
+		InfoValue:      lipgloss.NewStyle().Foreground(lipgloss.Color(colorText)),
+		Label:          lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorFaint)),
+		Role:           lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorAccent2)),
+		Notice:         lipgloss.NewStyle().Foreground(lipgloss.Color(colorGreen)),
+		Field:          field,
+		FieldFocused:   fieldFocused,
+		InputBox:       inputBox,
+		InputBoxActive: inputBoxActive,
 	}
 }
 
