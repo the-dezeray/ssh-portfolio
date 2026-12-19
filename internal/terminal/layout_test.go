@@ -40,6 +40,11 @@ func TestLayoutFitsCommonTerminals(t *testing.T) {
 		}{
 			{"welcome", func(m Model) Model { m.screen = ScreenWelcome; return m }},
 			{"home", func(m Model) Model { m.screen = ScreenHome; return m }},
+			{"home-empty", func(m Model) Model {
+				m.screen = ScreenHome
+				m.opts.Board = board.NewMemory()
+				return m
+			}},
 			{"home-narrow", func(m Model) Model {
 				m.screen = ScreenHome
 				m.opts.Profile.Tagline = strings.Repeat("tagline ", 20)

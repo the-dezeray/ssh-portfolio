@@ -145,6 +145,11 @@ type Model struct {
 	composeBody   string
 	composeErr    string
 	lastPost      time.Time
+
+	// Pulsing availability dot on the Welcome and Home screens. pulseToken
+	// invalidates ticks when the visitor leaves those screens.
+	pulsePhase int
+	pulseToken int
 }
 
 // NewModel constructs the initial model for a connection.
@@ -189,10 +194,19 @@ func NewModel(session Session, renderer *images.Engine, opts Options) Model {
 	return m
 }
 
-// Init starts the welcome reveal. When motion is disabled the Tarang player is
-// built in reduced-motion mode and schedules nothing.
+// Init starts the welcome reveal and the pulsing status dot. When motion is
+// disabled the Tarang player is built in reduced-motion mode and schedules
+// nothing, and no pulse ticker is started.
 func (m Model) Init() tea.Cmd {
-	return m.welcome.Init()
+	return animations.Batch(m.welcome.Init(), m.pulseCmd())
+}
+
+// pulseCmd schedules the next breathing-dot tick when motion is enabled.
+func (m Model) pulseCmd() tea.Cmd {
+	if !m.motion {
+		return nil
+	}
+	return pulseTick(m.pulseToken)
 }
 
 func (m Model) animSettings() animations.Settings {
@@ -228,6 +242,17 @@ type quitAfterMsg struct{}
 
 type boardTickMsg struct {
 	token int
+}
+
+type pulseTickMsg struct {
+	token int
+}
+
+// pulseTick drives the subtle availability-dot pulse on Welcome and Home.
+func pulseTick(token int) tea.Cmd {
+	return tea.Tick(650*time.Millisecond, func(time.Time) tea.Msg {
+		return pulseTickMsg{token: token}
+	})
 }
 
 func quitAfter(d time.Duration) tea.Cmd {

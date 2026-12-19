@@ -25,19 +25,23 @@
   "skills": [
     {
       "title": "Languages",
-      "skills": ["Go", "TypeScript", "Python", "SQL"]
+      "skills": ["Go", "TypeScript", "Python", "SQL"],
+      "levels": {"Go": 88, "TypeScript": 84, "Python": 82, "SQL": 78}
     },
     {
       "title": "Backend",
-      "skills": ["REST", "PostgreSQL", "Redis", "Docker"]
+      "skills": ["REST", "PostgreSQL", "Redis", "Docker"],
+      "levels": {"REST": 86, "PostgreSQL": 80, "Redis": 74, "Docker": 82}
     },
     {
       "title": "Frontend",
-      "skills": ["React", "Next.js", "Tailwind CSS"]
+      "skills": ["React", "Next.js", "Tailwind CSS"],
+      "levels": {"React": 78, "Next.js": 76, "Tailwind CSS": 82}
     },
     {
       "title": "Practices",
-      "skills": ["Testing", "CI/CD", "System design"]
+      "skills": ["Testing", "CI/CD", "System design"],
+      "levels": {"Testing": 84, "CI/CD": 80, "System design": 82}
     }
   ],
   "experience": [

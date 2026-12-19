@@ -16,6 +16,11 @@ Built with [Wish](https://github.com/charmbracelet/wish),
 - **A portfolio in the terminal.** Visitors land on an animated welcome, then
   move through a home screen, About, Projects with full case studies, Contact
   and Help — all keyboard driven and responsive to the terminal size.
+- **A live dashboard.** The home screen draws a coloured 14-day message-board
+  activity chart, a stack-footprint bar chart aggregated from the projects and
+  metric chips, adapting from a compact sparkline strip at 80×24 up to the full
+  dashboard on taller terminals. The message board shows a 7-day activity strip
+  and About renders optional skill bars when levels are set in `profile.json`.
 - **A shared message board.** Visitors can read notes, write new ones and see
   other people's messages. Notes are persisted to a JSON file with atomic
   writes, shared across every session, and refreshed in the background while
@@ -30,8 +35,9 @@ Built with [Wish](https://github.com/charmbracelet/wish),
 - **Responsive.** The layout adapts to the client's window size, with a compact
   mode for small terminals. Long pages scroll instead of overflowing.
 - **Animated, but optional.** Tarang drives the typewriter welcome, the title
-  highlight and the gallery loading reveal. Motion can be disabled server-side
-  or per client.
+  highlight and the gallery loading reveal, and the availability dot on the
+  Welcome and Home screens breathes through mint shades. Motion can be disabled
+  server-side or per client.
 - **Real terminal images.** Kitty, iTerm2 and Sixel are supported through
   go-termimg, with a built-in Unicode half-block renderer and an ASCII fallback
   when colour is unavailable. The Gallery screen demonstrates this.
@@ -100,7 +106,7 @@ fields (`name`, `role`, project names) fail fast at startup.
   "contact_note": "…",
   "about": ["Paragraph one.", "Paragraph two."],
   "socials": [{ "label": "GitHub", "handle": "@the-dezeray", "url": "https://github.com/the-dezeray" }],
-  "skills": [{ "title": "Languages", "skills": ["Go", "TypeScript", "Python"] }],
+  "skills": [{ "title": "Languages", "skills": ["Go", "TypeScript", "Python"], "levels": { "Go": 88, "TypeScript": 84, "Python": 82 } }],
   "experience": [{ "role": "…", "company": "…", "period": "…", "summary": "…", "highlights": ["…"] }],
   "projects": [{ "name": "…", "year": "2026", "tagline": "…", "description": "…", "stack": ["Go"], "highlights": ["…"], "link": "https://…" }]
 }
@@ -109,7 +115,10 @@ fields (`name`, `role`, project names) fail fast at startup.
 Omitted keys keep their built-in defaults; lists you do include replace the
 default list entirely. Limits (for example 12 projects, 48-character name,
 280-character tagline) are validated at startup so the layout cannot be broken
-by an overlong field.
+by an overlong field. `levels` is optional on each skill group: map skill names
+to a number from 1 to 100 to render coloured proficiency bars on About. Skills
+without a level are listed as text, and unknown skill names or out-of-range
+levels fail validation at startup.
 
 ## Message board
 
@@ -172,10 +181,10 @@ never fatal.
 | Screen | Contents |
 | --- | --- |
 | Welcome | Animated name/role reveal, availability, tagline, session info. |
-| Home | Name, role, tagline and seven destinations with the live note count. |
-| About | Bio paragraphs, skills grouped by area, experience with highlights. Scrollable. |
+| Home | Name, role, tagline, board activity chart, stack footprint bars, metric chips and seven destinations. |
+| About | Bio paragraphs, skill bars or grouped skills, experience with highlights. Scrollable. |
 | Projects | Project list with year/stack, selected summary preview, scrollable case studies. |
-| Message Board | Shared guestbook with newest-first notes, relative timestamps and live refresh. |
+| Message Board | Shared guestbook with a 7-day activity strip, newest-first notes, relative timestamps and live refresh. |
 | New Note | Compose form for name and message with validation, counters and rate limiting. |
 | Contact | Contact note, email/social rows, location shortcut, link to the board. |
 | Gallery | Sample artwork rendered via Kitty/iTerm2/Sixel/half-blocks. |
@@ -295,11 +304,13 @@ the same commit with a `replace` directive; keep them in sync when upgrading.
 
 Tests cover configuration parsing, profile loading and validation, the message
 board store (sanitisation, limits, persistence, corruption handling, concurrent
-writers), protocol detection, half-block rendering, navigation, compose
-validation and rate limiting, scrolling and pagination, per-model isolation,
-responsive layout at eight terminal sizes across all screens and states, and
-SSH integration tests that connect real clients, exercise the welcome/quit
-flow and post a note from one session that a second session reads back.
+writers), skill-level validation, daily activity bucketing, stack aggregation,
+sparkline and bar-chart sizing, the pulsing status ticker, protocol detection,
+half-block rendering, navigation, compose validation and rate limiting,
+scrolling and pagination, per-model isolation, responsive layout at eight
+terminal sizes across all screens and states, and SSH integration tests that
+connect real clients, exercise the welcome/quit flow and post a note from one
+session that a second session reads back.
 
 ## Security notes
 

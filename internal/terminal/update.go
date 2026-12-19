@@ -68,6 +68,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, next
 
+	case pulseTickMsg:
+		if msg.token != m.pulseToken || !m.motion {
+			return m, nil
+		}
+		if m.screen != ScreenWelcome && m.screen != ScreenHome {
+			return m, nil
+		}
+		m.pulsePhase = (m.pulsePhase + 1) % 4
+		return m, pulseTick(msg.token)
+
 	case quitAfterMsg:
 		return m, tea.Quit
 
@@ -316,9 +326,11 @@ func (m Model) openHome() (tea.Model, tea.Cmd) {
 	m.hasLoading = false
 	m.boardToken++ // stop any board refresh tick
 	m.boardNotice = ""
+	m.pulseToken++ // restart the pulse ticker on Home
+	m.pulsePhase = 0
 	m.title = m.titleAnimation()
 	m.hasTitle = true
-	return m, m.title.Init()
+	return m, animations.Batch(m.title.Init(), m.pulseCmd())
 }
 
 func (m Model) activateMenu() (tea.Model, tea.Cmd) {
@@ -336,6 +348,7 @@ func (m Model) activateMenu() (tea.Model, tea.Cmd) {
 		m.back = ScreenHome
 		m.boardToken++
 		m.boardNotice = ""
+		m.pulseToken++ // leaving Home stops the pulse ticker
 		switch target {
 		case ScreenAbout:
 			m.aboutOffset = 0
@@ -387,6 +400,7 @@ func (m Model) openBoard() (tea.Model, tea.Cmd) {
 	m.boardToken++
 	m.boardNotice = ""
 	m.boardOffset = 0
+	m.pulseToken++ // leaving Home stops the pulse ticker
 	m.refreshBoard()
 	return m, boardTick(m.boardToken)
 }
@@ -559,6 +573,7 @@ func (m Model) beginExit() (tea.Model, tea.Cmd) {
 	m.imageLoading = false
 	m.hasLoading = false
 	m.boardToken++
+	m.pulseToken++
 	m.welcome.Pause()
 	return m, quitAfter(900 * time.Millisecond)
 }
@@ -568,6 +583,7 @@ func (m Model) openGallery() (tea.Model, tea.Cmd) {
 	m.back = ScreenHome
 	m.boardToken++
 	m.boardNotice = ""
+	m.pulseToken++ // leaving Home stops the pulse ticker
 	m.imageToken++
 	m.imageLoading = true
 	m.imageBody = ""

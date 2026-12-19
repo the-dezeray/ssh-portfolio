@@ -479,7 +479,7 @@ func (m Model) viewWelcome() string {
 	if badgeText == "" {
 		badgeText = "PORTFOLIO"
 	}
-	badge := m.styles.Badge.Render(truncateWidth(badgeText, max(8, w-16)))
+	badge := m.pulseDot() + " " + m.styles.Badge.Render(truncateWidth(badgeText, max(8, w-20)))
 	right := m.styles.Faint.Render(m.opts.AppName + " · SSH")
 	pg.add(joinRow(badge, right, w))
 	pg.blank()
@@ -575,7 +575,7 @@ func (m Model) viewHome() string {
 		if badgeText == "" {
 			badgeText = "PORTFOLIO"
 		}
-		badge := m.styles.Badge.Render(truncateWidth(badgeText, max(8, w-18)))
+		badge := m.pulseDot() + " " + m.styles.Badge.Render(truncateWidth(badgeText, max(8, w-20)))
 		notes := m.opts.Board.Count()
 		notesText := fmt.Sprintf("%d %s", notes, plural(notes, "note", "notes"))
 		rightText := notesText
@@ -590,18 +590,17 @@ func (m Model) viewHome() string {
 		header.add(m.renderTitle(w))
 		header.add(m.styles.Role.Render(cleanLine(p.Role, w)))
 
-		if header.remaining() >= 3 {
-			header.blank()
-			maxTag := header.remaining()
-			// Keep one line for the divider + blank when there is room.
-			if maxTag >= 3 {
-				maxTag -= 2
-			}
-			header.addText(m.styles.Subtitle, p.Tagline, w, maxTag)
-			if header.remaining() >= 2 {
-				header.blank()
-				header.add(m.styles.Divider.Render(strings.Repeat("─", w)))
-			}
+		// Pick the dashboard density that fits above the navigation.
+		// remaining is the space left after the three identity rows.
+		remaining := header.remaining()
+		messages := m.opts.Board.List()
+		stacks := stackFootprint(p.Projects)
+
+		switch {
+		case remaining >= 11:
+			m.buildFullDashboard(header, p, messages, stacks, w)
+		case remaining >= 1:
+			m.buildCompactDashboard(header, p, messages, w)
 		}
 
 		pg.add(header.lines...)
@@ -615,6 +614,63 @@ func (m Model) viewHome() string {
 	}
 
 	return m.shell(pg.String())
+}
+
+// buildFullDashboard renders chips, the 14-day activity chart and stack bars
+// for terminals with room above the menu.
+func (m Model) buildFullDashboard(header *page, p profile.Profile, messages []board.Message, stacks []stackCount, w int) {
+	header.blank()
+
+	// Reserve room for the chart, stack header, at least two bars and the
+	// divider so the tagline can never crowd the charts out.
+	const dashboardFloor = 9
+	maxTag := clamp(header.remaining()-dashboardFloor, 1, 2)
+	header.addText(m.styles.Subtitle, p.Tagline, w, maxTag)
+
+	// Metric chips appear when there is comfortable extra room.
+	if header.remaining() >= 13 {
+		header.add(m.chipsRow(w))
+	}
+
+	header.add(m.boardActivityLabelRow(w))
+	header.add(m.boardChartLines(w, messages, 3)...)
+
+	if len(stacks) > 0 && header.remaining() >= 3 {
+		header.add(m.stackHeaderRow(w, len(stacks)))
+		bars := m.stackBarLines(stacks, 6, w)
+		for _, bar := range bars {
+			if header.remaining() <= 1 {
+				break // keep one row for the divider
+			}
+			header.add(bar)
+		}
+	}
+
+	if header.remaining() >= 1 {
+		header.add(m.styles.Divider.Render(strings.Repeat("─", w)))
+	}
+}
+
+// buildCompactDashboard renders the one-line activity strip and stack summary
+// for 80x24-style terminals.
+func (m Model) buildCompactDashboard(header *page, p profile.Profile, messages []board.Message, w int) {
+	remaining := header.remaining()
+	if remaining >= 5 {
+		header.blank()
+		// Reserve one row each for the activity strip, stack strip and divider.
+		maxTag := clamp(header.remaining()-3, 1, 2)
+		header.addText(m.styles.Subtitle, p.Tagline, w, maxTag)
+	}
+
+	if header.remaining() >= 1 {
+		header.add(m.activityStrip(w, "BOARD", m.styles.Accent2, messages, 14))
+	}
+	if header.remaining() >= 1 {
+		header.add(m.stackMiniRow(w))
+	}
+	if header.remaining() >= 1 {
+		header.add(m.styles.Divider.Render(strings.Repeat("─", w)))
+	}
 }
 
 func (m Model) renderTitle(width int) string {
@@ -705,18 +761,61 @@ func (m Model) aboutContent() []string {
 		pg.blank()
 		pg.add(m.styles.Label.Render("SKILLS"))
 
-		labelW := 8
+		// Column width for compact groups that do not define levels.
+		titleW := 8
 		for _, g := range p.Skills {
-			if l := displayWidth(profile.Clean(g.Title)); l > labelW {
-				labelW = l
+			if l := displayWidth(profile.Clean(g.Title)); l > titleW {
+				titleW = l
 			}
 		}
-		labelW = clamp(labelW, 8, 12)
-		colW := w - labelW - 4
+		titleW = clamp(titleW, 8, 12)
+		colW := w - titleW - 4
 		if colW < 14 {
 			colW = 14
 		}
-		for _, group := range p.Skills {
+		innerW := max(8, w-4)
+
+		for gi, group := range p.Skills {
+			if gi > 0 {
+				pg.blank()
+			}
+			title := profile.Clean(group.Title)
+
+			hasLevels := false
+			for _, s := range group.Skills {
+				if _, ok := group.Level(s); ok {
+					hasLevels = true
+					break
+				}
+			}
+
+			if hasLevels {
+				pg.add("  " + m.styles.Accent.Render(truncateWidth(title, w-2)))
+				labelW := 6
+				for _, s := range group.Skills {
+					if clean := profile.Clean(s); clean != "" {
+						if _, ok := group.Level(s); ok {
+							if l := displayWidth(clean); l > labelW {
+								labelW = l
+							}
+						}
+					}
+				}
+				labelW = clamp(labelW, 6, min(16, max(4, innerW-8)))
+				for _, s := range group.Skills {
+					clean := profile.Clean(s)
+					if clean == "" {
+						continue
+					}
+					if level, ok := group.Level(s); ok {
+						pg.add(m.skillBarRow(clean, level, labelW, innerW))
+					} else {
+						pg.add("    " + m.styles.ItemDesc.Render(truncateWidth(clean, w-4)))
+					}
+				}
+				continue
+			}
+
 			parts := make([]string, 0, len(group.Skills))
 			for _, s := range group.Skills {
 				if clean := profile.Clean(s); clean != "" {
@@ -724,10 +823,10 @@ func (m Model) aboutContent() []string {
 				}
 			}
 			lines := wrapPlain(strings.Join(parts, " · "), colW)
-			title := padRight(truncateWidth(profile.Clean(group.Title), labelW), labelW)
-			pg.add("  " + m.styles.Accent.Render(title) + "  " + m.styles.ItemDesc.Render(lines[0]))
+			titlePad := padRight(truncateWidth(title, titleW), titleW)
+			pg.add("  " + m.styles.Accent.Render(titlePad) + "  " + m.styles.ItemDesc.Render(lines[0]))
 			for _, extra := range lines[1:] {
-				pg.add(strings.Repeat(" ", 2+labelW+2) + m.styles.ItemDesc.Render(extra))
+				pg.add(strings.Repeat(" ", 2+titleW+2) + m.styles.ItemDesc.Render(extra))
 			}
 		}
 	}
@@ -925,6 +1024,10 @@ func (m Model) buildBoardHeader(pg *page) {
 	if pg.remaining() >= 2 {
 		pg.blank()
 		pg.addText(m.styles.Faint, "A shared guestbook, newest first. Every note is stored on the server for the next visitor.", w, 2)
+	}
+	if pg.remaining() >= 2 {
+		pg.blank()
+		pg.add(m.activityStrip(w, "ACTIVITY", m.styles.Label, m.boardMessages, 7))
 	}
 	if m.boardNotice != "" && pg.remaining() >= 2 {
 		pg.blank()

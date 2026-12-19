@@ -113,6 +113,57 @@ func TestLoadRejectsInvalidProfiles(t *testing.T) {
 	}
 }
 
+func TestSkillLevelsValidation(t *testing.T) {
+	valid := Default()
+	valid.Skills = []SkillGroup{{
+		Title:  "Languages",
+		Skills: []string{"Go", "Python"},
+		Levels: map[string]int{"go": 90},
+	}}
+	if err := valid.Validate(); err != nil {
+		t.Fatalf("valid levels rejected: %v", err)
+	}
+	if level, ok := valid.Skills[0].Level("Go"); !ok || level != 90 {
+		t.Errorf("Level(Go) = (%d, %v), want (90, true)", level, ok)
+	}
+	if _, ok := valid.Skills[0].Level("Rust"); ok {
+		t.Error("Level(Rust) should be absent")
+	}
+
+	tests := []struct {
+		name string
+		lvl  int
+		want string
+	}{
+		{"zero", 0, "between 1 and 100"},
+		{"too high", 101, "between 1 and 100"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			p := Default()
+			p.Skills = []SkillGroup{{
+				Title:  "Languages",
+				Skills: []string{"Go"},
+				Levels: map[string]int{"Go": tc.lvl},
+			}}
+			err := p.Validate()
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Validate error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+
+	unknown := Default()
+	unknown.Skills = []SkillGroup{{
+		Title:  "Languages",
+		Skills: []string{"Go"},
+		Levels: map[string]int{"Rust": 80},
+	}}
+	if err := unknown.Validate(); err == nil || !strings.Contains(err.Error(), "unknown skill") {
+		t.Fatalf("unknown skill error = %v", err)
+	}
+}
+
 func TestCleanStripsControlCharacters(t *testing.T) {
 	got := Clean("hello\x1b[31m\nworld")
 	if strings.ContainsAny(got, "\x1b") || strings.Contains(got, "\n") {

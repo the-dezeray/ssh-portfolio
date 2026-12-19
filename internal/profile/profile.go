@@ -33,10 +33,25 @@ type Link struct {
 	URL    string `json:"url"`
 }
 
-// SkillGroup is one titled row of skills on the About screen.
+// SkillGroup is one titled row of skills on the About screen. Levels is
+// optional; when present it maps a skill name to a 1-100 proficiency that the
+// About screen renders as a coloured bar.
 type SkillGroup struct {
-	Title  string   `json:"title"`
-	Skills []string `json:"skills"`
+	Title  string         `json:"title"`
+	Skills []string       `json:"skills"`
+	Levels map[string]int `json:"levels,omitempty"`
+}
+
+// Level returns the configured proficiency for skill, matched
+// case-insensitively. The second result is false when no level is set.
+func (g SkillGroup) Level(skill string) (int, bool) {
+	key := strings.ToLower(strings.TrimSpace(skill))
+	for name, level := range g.Levels {
+		if strings.ToLower(strings.TrimSpace(name)) == key {
+			return level, true
+		}
+	}
+	return 0, false
 }
 
 // Experience is one entry in the work history.
@@ -95,10 +110,10 @@ func Default() Profile {
 			{Label: "Email", Handle: "chingwaru.desiree@gmail.com", URL: "mailto:chingwaru.desiree@gmail.com"},
 		},
 		Skills: []SkillGroup{
-			{Title: "Languages", Skills: []string{"Go", "TypeScript", "Python", "SQL"}},
-			{Title: "Backend", Skills: []string{"REST", "PostgreSQL", "Redis", "Docker"}},
-			{Title: "Frontend", Skills: []string{"React", "Next.js", "Tailwind CSS"}},
-			{Title: "Practices", Skills: []string{"Testing", "CI/CD", "System design"}},
+			{Title: "Languages", Skills: []string{"Go", "TypeScript", "Python", "SQL"}, Levels: map[string]int{"Go": 88, "TypeScript": 84, "Python": 82, "SQL": 78}},
+			{Title: "Backend", Skills: []string{"REST", "PostgreSQL", "Redis", "Docker"}, Levels: map[string]int{"REST": 86, "PostgreSQL": 80, "Redis": 74, "Docker": 82}},
+			{Title: "Frontend", Skills: []string{"React", "Next.js", "Tailwind CSS"}, Levels: map[string]int{"React": 78, "Next.js": 76, "Tailwind CSS": 82}},
+			{Title: "Practices", Skills: []string{"Testing", "CI/CD", "System design"}, Levels: map[string]int{"Testing": 84, "CI/CD": 80, "System design": 82}},
 		},
 		Experience: []Experience{
 			{
@@ -307,6 +322,25 @@ func (p Profile) Validate() error {
 	for i, group := range p.Skills {
 		if strings.TrimSpace(group.Title) == "" {
 			return fmt.Errorf("skill group %d: title is required", i+1)
+		}
+		if len(group.Levels) > 32 {
+			return fmt.Errorf("skill group %d: at most 32 skill levels are supported", i+1)
+		}
+		known := make(map[string]bool, len(group.Skills))
+		for _, skill := range group.Skills {
+			known[strings.ToLower(strings.TrimSpace(skill))] = true
+		}
+		for name, level := range group.Levels {
+			key := strings.ToLower(strings.TrimSpace(name))
+			if key == "" {
+				return fmt.Errorf("skill group %d: skill level name is empty", i+1)
+			}
+			if !known[key] {
+				return fmt.Errorf("skill group %d: level for unknown skill %q", i+1, name)
+			}
+			if level < 1 || level > 100 {
+				return fmt.Errorf("skill group %d: level for %q must be between 1 and 100", i+1, name)
+			}
 		}
 	}
 	for i, exp := range p.Experience {

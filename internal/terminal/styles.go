@@ -8,25 +8,26 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Palette: deep midnight panels, ivory type and two restrained signals —
-// mint for action and amber for emphasis.
+// Palette: deep navy panels, bright ivory type and saturated signals — mint,
+// amber, sky, pink and violet — so charts and panels read clearly over SSH.
 const (
-	colorBg      = "#070B14"
-	colorPanel   = "#0C1322"
-	colorPanel2  = "#111C30"
-	colorField   = "#16243B"
-	colorBorder  = "#24344F"
-	colorText    = "#E8EEF7"
-	colorMuted   = "#94A3B8"
-	colorFaint   = "#64748B"
+	colorBg      = "#060A16"
+	colorPanel   = "#0D1630"
+	colorPanel2  = "#15223F"
+	colorField   = "#1B2B4D"
+	colorBorder  = "#3B5680"
+	colorText    = "#F1F5FF"
+	colorMuted   = "#A9B8D0"
+	colorFaint   = "#7C8FAD"
 	colorAccent  = "#5EEAD4"
 	colorAccent2 = "#FBBF24"
-	colorBlue    = "#60A5FA"
+	colorBlue    = "#38BDF8"
 	colorPink    = "#F472B6"
-	colorGreen   = "#34D399"
+	colorViolet  = "#A78BFA"
+	colorGreen   = "#4ADE80"
 	colorYellow  = "#FBBF24"
 	colorRed     = "#FB7185"
-	colorWhite   = "#F8FAFC"
+	colorWhite   = "#FFFFFF"
 )
 
 // Styles contains every lipgloss style used by the interface. Keeping them in
@@ -56,6 +57,9 @@ type Styles struct {
 	Key            lipgloss.Style
 	Badge          lipgloss.Style
 	BadgeMuted     lipgloss.Style
+	BadgeWarm      lipgloss.Style
+	BadgeSky       lipgloss.Style
+	BadgePink      lipgloss.Style
 	InfoLabel      lipgloss.Style
 	InfoValue      lipgloss.Style
 	Label          lipgloss.Style
@@ -121,15 +125,18 @@ func NewStyles() Styles {
 		ButtonHint:     lipgloss.NewStyle().Foreground(lipgloss.Color(colorMuted)),
 		Item:           lipgloss.NewStyle().Foreground(lipgloss.Color(colorText)),
 		ItemDesc:       lipgloss.NewStyle().Foreground(lipgloss.Color(colorMuted)),
-		Selected:       lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorWhite)).Background(lipgloss.Color("#16384A")),
-		SelDesc:        lipgloss.NewStyle().Foreground(lipgloss.Color("#CBD5E1")),
+		Selected:       lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorWhite)).Background(lipgloss.Color("#1D4E6B")),
+		SelDesc:        lipgloss.NewStyle().Foreground(lipgloss.Color("#D7F3F8")),
 		Keycap:         lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorBg)).Background(lipgloss.Color(colorMuted)).Padding(0, 1),
 		Key:            lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorAccent)),
 		Badge:          lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorBg)).Background(lipgloss.Color(colorAccent)).Padding(0, 1),
-		BadgeMuted:     lipgloss.NewStyle().Foreground(lipgloss.Color(colorMuted)).Background(lipgloss.Color("#1E293B")).Padding(0, 1),
+		BadgeMuted:     lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#D6E4FF")).Background(lipgloss.Color("#263B63")).Padding(0, 1),
+		BadgeWarm:      lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#1A1300")).Background(lipgloss.Color(colorAccent2)).Padding(0, 1),
+		BadgeSky:       lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#06131F")).Background(lipgloss.Color(colorBlue)).Padding(0, 1),
+		BadgePink:      lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#1B0A13")).Background(lipgloss.Color(colorPink)).Padding(0, 1),
 		InfoLabel:      lipgloss.NewStyle().Foreground(lipgloss.Color(colorFaint)),
 		InfoValue:      lipgloss.NewStyle().Foreground(lipgloss.Color(colorText)),
-		Label:          lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorFaint)),
+		Label:          lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#7DD3FC")),
 		Role:           lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorAccent2)),
 		Notice:         lipgloss.NewStyle().Foreground(lipgloss.Color(colorGreen)),
 		Field:          field,
