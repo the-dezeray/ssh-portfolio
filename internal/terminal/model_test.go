@@ -629,6 +629,33 @@ func TestWrapPlainRespectsWidth(t *testing.T) {
 	}
 }
 
+func TestBoardMessagesChanged(t *testing.T) {
+	now := time.Now()
+	a := []board.Message{{ID: "1", Author: "Ada", Body: "hi", CreatedAt: now}}
+	b := []board.Message{{ID: "1", Author: "Ada", Body: "hi", CreatedAt: now}}
+	if boardMessagesChanged(a, b) {
+		t.Error("identical boards should not count as changed")
+	}
+	if !boardMessagesChanged(a, nil) {
+		t.Error("a removed note should count as changed")
+	}
+	c := []board.Message{{ID: "2", Author: "Grace", Body: "new", CreatedAt: now}}
+	if !boardMessagesChanged(a, c) {
+		t.Error("a new note should count as changed")
+	}
+}
+
+func TestKeyPressSchedulesRepaint(t *testing.T) {
+	m := openHome(t)
+	_, cmd := m.Update(key(tea.KeyDown, "", 0))
+	if cmd == nil {
+		t.Fatal("key press should schedule a repaint command")
+	}
+	if msg := cmd(); msg == nil {
+		t.Fatal("repaint command returned no message")
+	}
+}
+
 func TestFormatWhen(t *testing.T) {
 	now := time.Now()
 	tests := []struct {

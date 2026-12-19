@@ -24,7 +24,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.resize(msg.Width, msg.Height)
 
 	case tea.KeyPressMsg:
-		return m.handleKey(msg)
+		next, cmd := m.handleKey(msg)
+		// The screen is redrawn cell-by-cell as a diff. On some clients that
+		// diff leaves stale characters behind when a line gets shorter or a
+		// card changes height (switching screens, a compose box growing as
+		// text wraps). A full repaint after each key keeps the frame exact.
+		// Synchronized output makes the repaint atomic where supported.
+		return next, withRepaint(cmd)
 
 	case galleryStartMsg:
 		return m.openGallery()
@@ -42,17 +48,25 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.imageErr = ""
 		}
-		return m, nil
+		// A large image replaces many rows at once; repaint cleanly so the
+		// previous loading text cannot survive between image rows.
+		return m, withRepaint(nil)
 
 	case boardTickMsg:
 		if msg.token != m.boardToken {
 			return m, nil
 		}
+		before := m.boardMessages
 		m.refreshBoard()
 		if m.screen != ScreenBoard && m.screen != ScreenCompose {
 			return m, nil
 		}
-		return m, boardTick(msg.token)
+		next := boardTick(msg.token)
+		if boardMessagesChanged(before, m.boardMessages) {
+			// New notes change the wrapping and height of the list.
+			return m, withRepaint(next)
+		}
+		return m, next
 
 	case quitAfterMsg:
 		return m, tea.Quit
@@ -62,6 +76,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, nil
+}
+
+// withRepaint batches cmd with a full-screen repaint request.
+func withRepaint(cmd tea.Cmd) tea.Cmd {
+	return animations.Batch(cmd, tea.ClearScreen)
+}
+
+func boardMessagesChanged(before, after []board.Message) bool {
+	if len(before) != len(after) {
+		return true
+	}
+	for i := range before {
+		if before[i] != after[i] {
+			return true
+		}
+	}
+	return false
 }
 
 func (m Model) resize(width, height int) (tea.Model, tea.Cmd) {
